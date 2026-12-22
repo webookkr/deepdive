@@ -1,0 +1,13 @@
+# KakaoTalk (Windows)
+- To open a chat room in the list: double-click the room's row. The room opens in its own new window.
+- If the room is not visible in the list, click the magnifier at the top of the list, type the room name, then key enter.
+- In the chat room window, click the message input box at the bottom before typing.
+- The speech-bubble icons at the top of the list open Open Chat / new chat, not your rooms; do not click them.
+- Pressing esc in the main KakaoTalk window hides it; do not press esc.
+- Pressing enter in the message box SENDS the message. Never press enter unless you intend to send.
+- The bottom banner marked AD is an advertisement: never click it.
+- Clicking near or on popup notifications (e.g., game mode change banners) can trigger unintended actions; avoid clicking system popups — dismiss them by other means or ignore.
+- Double-clicking the wrong area in the chat list can open unrelated windows (e.g., 카카오톡 선물하기); verify you are double-clicking the correct room row.
+- If a popup or overlay blocks the KakaoTalk window, do not repeatedly click it — that loop wastes steps and may cause further unintended actions.
+- After opening a chat room, confirm the correct room window is focused before clicking the message input box.
+- If typing produces no screen change, re-click the message input box to ensure focus, then type again; do not retry blindly.
