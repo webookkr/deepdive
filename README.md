@@ -1,6 +1,6 @@
 # 딥다이브 (DeepDive)
 
-말이나 채팅으로 시키면 Windows PC의 마우스와 키보드를 직접 움직여 일하는 에이전트입니다. 화면을 계속 보면서 움직이고, 모델은 전부 자기 서버에서 돌립니다.
+말이나 채팅으로 시키면 Windows PC의 마우스와 키보드를 직접 움직여 일하는 에이전트입니다. 화면을 계속 보면서 움직이고, 모델은 자기 서버의 것이나 API를 골라 연결합니다(만든 사람은 전부 집 서버에서 돌립니다).
 목표는 화면 한 장 보고 한 동작씩 하는 일반 컴퓨터 유즈보다 빠르고 정확하게, 실제 업무(웹 읽기, 한글 문서 편집)를 해내는 것입니다.
 
 > **2026-12-22 시점을 한 번 떼어 낸 공유본입니다.** 개발은 다른 곳에서 계속하며, 여기에는 업데이트하지 않습니다. 개인용 실험이라 그대로 설치해 바로 되는
@@ -8,7 +8,7 @@
 
 ## 구조
 
-| 역할 | 하는 일 | 쓰는 것 |
+| 역할 | 하는 일 | 만든 사람이 쓰는 것 (바꿀 수 있음) |
 |---|---|---|
 | **감독** | 계획을 세우고, 화면을 계속 보며 다음 지시를 미리 준비하고, 증거를 확인 | Muse Glimmer 1.5 30B |
 | **플레이어** | 지시를 받아 동작을 이어서 실행 | 같은 Muse (다른 슬롯) |
@@ -56,22 +56,53 @@
 
 **주의: 딥다이브는 PC에서 마우스·키보드를 움직이고 파이썬 코드도 실행합니다.** 중요한 파일이 없는 PC에서 먼저 해 보세요. Esc를 두 번 누르면 멈춥니다.
 
-**서버 (Linux, 3090 한두 장으로 돌렸음)**
-1. 그림을 받는 모델을 OpenAI 호환 주소로 띄웁니다. 감독과 플레이어가 나눠 쓰므로 llama.cpp라면 `-np 2`가 필요합니다. Muse가 아닌 모델은 시험하지 않았습니다.
-2. 위치 모델을 띄웁니다: `server/run_ground_2b.sh` (UI-Venus 1.5 2B, vLLM, `:8102`).
-3. 중계기를 띄웁니다. `pip install fastapi uvicorn httpx websockets pillow numpy` 뒤에
-   ```
-   cd server
-   QDIVE_KEY=<긴 무작위 글자> PLANNER_URL=http://127.0.0.1:8091/v1/chat/completions PLANNER_MODEL=muse \
-     TOOL_MODE=native HEAR=whisper PROACTIVE=0 python relay.py
-   ```
-   음성으로 시키려면 OpenAI 형식의 받아쓰기 서버를 `WHISPER_URL`로 넣습니다. 채팅만 쓰면 없어도 됩니다.
-   **`QDIVE_KEY` 없이 밖에 열지 마세요.** 중계기에 닿는 사람은 연결된 PC를 움직일 수 있습니다.
+이 저장소에는 모델도, 접속할 서버도 들어 있지 않습니다. **자기 모델이나 자기 API를 연결해서 씁니다.** 구성은 이렇습니다.
 
-**PC (Windows, Python 3.11 이상)**
+```
+Windows PC (ptt.py --live)  ──►  중계기 (server/relay.py)  ──►  내 모델 서버 또는 API
+```
+
+중계기는 Linux 서버에서 돌렸습니다. 같은 PC에서 중계기까지 돌리는 구성은 시험하지 않았습니다.
+
+### 1. 모델 연결
+
+```
+cd server
+pip install -r requirements.txt
+cp config.example.toml config.toml     # 채우기 (git 에 올라가지 않음)
+python llm.py                          # 붙는지, 그림을 보는지, 위치를 맞히는지 확인
+```
+
+`config.toml`의 `[planner]`에 셋 중 하나를 적습니다. **화면 그림을 볼 수 있는 모델이어야 합니다.**
+
+| `kind` | 붙일 수 있는 곳 | 적을 것 |
+|---|---|---|
+| `llamacpp` | 자기 서버의 llama.cpp (`-np 2` 이상, `--mmproj`) | `url`, `model` |
+| `openai` | OpenAI 형식을 받는 곳: OpenAI, OpenRouter, vLLM, LM Studio, Ollama 등 | `url`, `model`, `api_key_env` |
+| `anthropic` | Claude API | `model`, `api_key_env` |
+
+- **열쇠:** `api_key_env = "OPENAI_API_KEY"`처럼 환경 변수 이름을 적고, 열쇠는 그 환경 변수에 넣습니다.
+- **감독만 다른 모델로:** `[director]`를 따로 적습니다. 플레이어는 빠른 모델, 감독은 똑똑한 모델로 나눌 수 있습니다.
+- **위치 찾기:** `[ground]`에 UI-Venus 같은 전용 모델을 붙이는 것을 권합니다(`server/run_ground_2b.sh`). 안 적으면 플레이어 모델에게 좌표를 묻는데,
+  모델에 따라 많이 빗나갈 수 있습니다. `python llm.py`의 `[ground]` 줄이 "안 맞음"이면 꼭 따로 붙이세요.
+- **음성:** `[whisper]`에 OpenAI 형식의 받아쓰기 서버를 적습니다. 채팅만 쓰면 필요 없습니다.
+
+**API를 쓸 때 알아 둘 것**
+- 화면 그림이 그 회사로 전송됩니다. 업무 문서나 로그인 화면이 보이는 PC에서는 조심하세요.
+- 감독은 일하는 동안 몇 초~십몇 초마다 화면을 다시 보내므로 요금이 계속 나갑니다. 먼저 짧은 일로 요금을 확인하세요. `DIRECTOR_TICK_BUSY=30`처럼 늘리면 덜 묻습니다.
+- 말하는 동안 미리 생각해 두는 기능은 로컬 llama.cpp에서만 켜집니다. API에서는 돈이 더 들어서 꺼 두었고, 그래서 첫 동작이 조금 늦습니다.
+- 위의 통과 기록은 모두 로컬 Muse로 얻은 것입니다. `openai`와 `anthropic` 연결은 흉내 낸 서버로 통신만 확인했고, 실제 API로 일을 시켜 보지는 않았습니다.
+
+### 2. 중계기 켜기
+
+`config.toml`의 `[server] key`에 길고 무작위인 글자를 넣고 `python relay.py`를 실행합니다(`127.0.0.1:8110`).
+다른 PC에서 붙으려면 앞에 HTTPS 프록시를 두고 `/deepdive/live`를 `/live`로 넘깁니다. 위치 찾기까지 PC가 부르는 예전 기능을 쓰려면 `/deepdive/ground`도 넘깁니다.
+**열쇠 없이 밖에 열지 마세요.** 중계기에 닿는 사람은 연결된 PC를 움직일 수 있습니다.
+
+### 3. PC 연결 (Windows, Python 3.11 이상)
+
 1. `setup-deepdive-remote.cmd`를 실행합니다.
-2. 옆에 한 줄짜리 파일 두 개를 만듭니다. `deepdive_key.txt`에는 위의 열쇠, `deepdive_server.txt`에는 `wss://<서버 주소>/deepdive/live`
-   (밖에서 쓰려면 서버 앞에 HTTPS 프록시가 있어야 합니다).
+2. 옆에 한 줄짜리 파일 두 개를 만듭니다. `deepdive_key.txt`에는 위의 열쇠, `deepdive_server.txt`에는 `wss://<서버 주소>/deepdive/live`를 적습니다.
 3. `start-deepdive-remote.cmd`를 실행하고 채팅창에 시킬 일을 씁니다.
 
 경로 몇 군데는 만든 사람의 PC(`D:\freefall\...`)에 맞춰져 있습니다. 자기 PC에 맞게 바꿔야 합니다.

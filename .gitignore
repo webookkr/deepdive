@@ -9,3 +9,5 @@ server/.qdive_key
 qdive_key.txt
 qdive_server.txt
 deepdive_key.txt
+server/config.toml
+deepdive_server.txt

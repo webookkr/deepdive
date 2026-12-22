@@ -14,13 +14,12 @@
   흐름  look / wait <초> / say "..." / done
 코드로 특정 질문을 대신 처리하지 않는다. 세기·훑어보기·코드 짜기는 모델이 도구와 스킬로 한다.
 
-계획 모델은 바꿔 끼울 수 있다(환경 변수):
-  PLANNER_URL / PLANNER_MODEL  기본 Qwen3-Omni (127.0.0.1:8000, qwen3omni)
+계획 모델은 바꿔 끼울 수 있다:
+  어떤 모델에 붙을지는 server/config.toml (config.example.toml 참고, 연결 코드는 llm.py)
   HEAR=omni     모델이 소리를 직접 듣는다(Omni 계열만)
   HEAR=whisper  whisper-ko(:8095)로 먼저 받아쓰고 글자로 넘긴다(영상만 보는 모델이면 이쪽)
-  GROUND_URL / GROUND_MODEL    위치 모델 (127.0.0.1:8102, ground)
 
-실행: .venv/bin/python relay.py  (포트 8110, 127.0.0.1 에만. 밖으로는 tailscale serve :8447)
+실행: python relay.py  (포트 8110, 127.0.0.1 에만. 밖에서 쓰려면 앞에 HTTPS 프록시)
 """
 
 from __future__ import annotations
@@ -40,9 +39,12 @@ import httpx
 import uvicorn
 from fastapi import FastAPI, Request, Response, WebSocket, WebSocketDisconnect
 
-PLANNER_URL = os.environ.get("PLANNER_URL", "http://127.0.0.1:8000/v1/chat/completions")
-PLANNER_MODEL = os.environ.get("PLANNER_MODEL", "qwen3omni")
-HEAR = os.environ.get("HEAR", "omni")  # omni | whisper | minicpm
+from llm import LLM
+
+http = httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=5.0), limits=httpx.Limits(max_connections=20))
+llm = LLM(http)  # 어떤 모델에 붙을지: server/config.toml
+PLANNER_MODEL = llm.planner.model
+HEAR = os.environ.get("HEAR", "whisper")  # omni | whisper | minicpm
 # HEAR=minicpm: MiniCPM-o 4.5 (llama.cpp-omni, 전이중)가 PC 소리+화면을 1초 단위로 계속 받고,
 # 사용자가 시키는 말이면 '요청: ...' 한 줄을 낸다(말이 끝나기 0.4초 전쯤). 그 글자로 계획 모델이 일한다.
 MINICPM_URL = os.environ.get("MINICPM_URL", "ws://127.0.0.1:9060/backend")
@@ -50,9 +52,6 @@ EARS_RESET_S = float(os.environ.get("EARS_RESET_S", "180"))  # 문맥이 차지 
 # EARS_ACT=0(기본): 귀(MiniCPM-o)는 듣기만 하고 지시는 PC 가 보낸 말 조각을 Whisper 로 받아쓴 글자로 한다.
 # 실사용(2026-12-18 21:45): '플레이 눌러봐'→'요청: 하스스톤/전쟁', 중국어 답, 일하는 중엔 무응답 → 명령 기준으로 못 씀
 EARS_ACT = os.environ.get("EARS_ACT", "0") == "1"
-WHISPER_URL = os.environ.get("WHISPER_URL", "http://127.0.0.1:8095/v1/audio/transcriptions")
-GROUND_URL = os.environ.get("GROUND_URL", "http://127.0.0.1:8102/v1/chat/completions")
-GROUND_MODEL = os.environ.get("GROUND_MODEL", "ground")
 GROUND_ZOOM = os.environ.get("GROUND_ZOOM", "1") == "1"
 PORT = int(os.environ.get("RELAY_PORT", "8110"))
 SKILLS = Path(os.environ.get("SKILLS_DIR", Path(__file__).with_name("skills")))
@@ -72,7 +71,7 @@ SETTLE_S = 0.2  # 동작 뒤 화면이 다시 그려질 최소 시간 (PC는 바
 CHANGE_WAIT_S = 0.8  # 동작 뒤 바뀐 화면을 기다리는 최대 시간
 RESULT_CHARS = 2500  # 도구 결과 하나를 모델에 넣는 최대 글자 수
 WATCH_EVERY_S = float(os.environ.get("WATCH_EVERY_S", "1.0"))  # 감시 조건 확인 간격(새 화면이 있을 때만)
-PROACTIVE = os.environ.get("PROACTIVE", "1") == "1"  # 쉬는 동안 화면이 크게 바뀌면 스스로 알아챔
+PROACTIVE = os.environ.get("PROACTIVE", "0") == "1"  # 쉬는 동안 화면이 크게 바뀌면 스스로 알아챔
 NOTICE_CHANGE = float(os.environ.get("NOTICE_CHANGE", "0.12"))  # 이만큼(화면 비율) 바뀌면 살펴봄
 NOTICE_COOLDOWN_S = 12.0
 NOISE_WORDS = {"아빠", "엄마", "아", "어", "음", "네", "응", "야", "와", "헐", "감사합니다", "고맙습니다", "시청해주셔서 감사합니다"}
@@ -134,7 +133,7 @@ No explanations, no numbering, no markdown.
 
 Skills you can read: {skills}"""
 # 도구 호출 방식: Qwen4 처럼 도구 호출로 훈련된 모델은 한 줄 명령보다 정식 도구 목록이 훨씬 안정적(측정 2026-12-18)
-TOOL_MODE = os.environ.get("TOOL_MODE", "native" if any(k in PLANNER_MODEL.lower() for k in ("qwen4", "muse")) else "lines")
+TOOL_MODE = os.environ.get("TOOL_MODE", "native")
 # Muse 는 enable_thinking:false 를 무시하고 최대(xhigh)로 생각한다 → 늘 reasoning_effort 를 같이 보냄
 PLANNER_EFFORT = os.environ.get("PLANNER_EFFORT", "low")
 
@@ -254,7 +253,7 @@ def tool_to_cmd(name: str, a: dict) -> str:
 
 async def plan_native(content: list, system: str):
     """도구 호출로 계획. 행동만 하고 끝을 안 정했으면 결과를 보고 이어가게 look 을 붙인다."""
-    r = await http.post(PLANNER_URL, json={
+    r = await llm.post("planner", {
         "model": PLANNER_MODEL, "temperature": 0, "max_tokens": MAX_TOKENS, "tools": TOOLS,
         "chat_template_kwargs": {"enable_thinking": False}, "reasoning_effort": PLANNER_EFFORT,
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]})
@@ -286,7 +285,6 @@ BLOCK_CMDS = ("python", "learn")
 PC_CMDS = ("ui", "python", "open", "click_ui", "click_ui2", "see", "focus", "set_ui")  # PC 에서 실행되고 결과가 돌아오는 것
 
 app = FastAPI()
-http = httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=5.0), limits=httpx.Limits(max_connections=20))
 
 
 @dataclass
@@ -416,10 +414,7 @@ def vocab() -> str:
 
 
 async def transcribe(wav_b64: str) -> str:
-    files = {"file": ("a.wav", base64.b64decode(wav_b64), "audio/wav")}
-    r = await http.post(WHISPER_URL, files=files, data={"language": "ko", "model": "whisper-1", "prompt": vocab()})
-    r.raise_for_status()
-    return (r.json().get("text") or "").strip()
+    return await llm.transcribe(base64.b64decode(wav_b64), vocab())
 
 
 def _zoom_crop(jpeg_b64: str, pt: tuple, frac: float = 0.33, up: int = 4) -> tuple:
@@ -453,8 +448,8 @@ async def locate(frame: Frame, target: str) -> tuple[int, int] | None:
 
 async def _locate_once(jpeg_b64: str, target: str) -> tuple[int, int] | None:
     """UI-Venus: 0~1000 눈금 좌표 (준 그림 기준)."""
-    r = await http.post(GROUND_URL, json={
-        "model": GROUND_MODEL, "temperature": 0, "max_tokens": 30,
+    r = await llm.post("ground", {
+        "temperature": 0, "max_tokens": 30,
         "messages": [{"role": "user", "content": [
             {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + jpeg_b64}},
             {"type": "text", "text": f"Locate the UI element for: {target}\n"
@@ -494,7 +489,7 @@ async def plan_commands(content: list, system: str):
             return None
         return t
 
-    async with http.stream("POST", PLANNER_URL, json=body) as r:
+    async with llm.stream("planner", body) as r:
         if r.status_code != 200:
             raise RuntimeError(f"planner {r.status_code}: {(await r.aread())[:300]!r}")
         async for raw in r.aiter_lines():
@@ -953,7 +948,7 @@ async def _warm(s: Session, text: str | None, delay: float) -> None:
                 "reasoning_effort": PLANNER_EFFORT,
                 "messages": [{"role": "system", "content": fast_system(s)}, {"role": "user", "content": _frame_head(s, text)}]}
         t = time.time()
-        async with http.stream("POST", PLANNER_URL, json=body) as r:
+        async with llm.stream("planner", body) as r:
             async for _ in r.aiter_lines():
                 pass
         log(f"  미리 읽기({'입력 중' if text else '화면'}) {time.time() - t:.2f}s")
@@ -964,7 +959,7 @@ async def _warm(s: Session, text: str | None, delay: float) -> None:
 
 
 def schedule_warm(s: Session, text: str | None = None, delay: float = 0.4) -> None:
-    if not FAST or s.busy:
+    if not FAST or s.busy or not llm.local("planner"):
         return
     cancel_warm(s)
     s.warm_task = asyncio.create_task(_warm(s, text, delay))
@@ -978,7 +973,9 @@ KNOWN_HEADS = ("handoff", "click", "double_click", "drag", "type", "key", "scrol
 async def stream_lines(messages: list, think: bool, prefill: str = "-", raw_sink: list | None = None):
     """명령 줄을 흘려 받아 완성되는 대로 내보낸다. think=False 면 '-' 를 미리 채워 생각을 건너뛴다."""
     msgs = list(messages)
-    if not think:
+    if not llm.local("planner"):
+        prefill = ""  # 답 앞부분 미리 채우기는 llama.cpp 에서만
+    elif not think:
         msgs.append({"role": "assistant", "content": prefill, "recipient": "user"})
     body = {"model": PLANNER_MODEL, "temperature": 0, "max_tokens": FAST_MAX_TOKENS, "stream": True, "id_slot": 0,
             "cache_prompt": True, "reasoning_effort": PLANNER_EFFORT, "messages": msgs}
@@ -1024,7 +1021,7 @@ async def stream_lines(messages: list, think: bool, prefill: str = "-", raw_sink
             return None
         return t
 
-    async with http.stream("POST", PLANNER_URL, json=body) as r:
+    async with llm.stream("planner", body) as r:
         if r.status_code != 200:
             raise RuntimeError(f"planner {r.status_code}: {(await r.aread())[:300]!r}")
         async for raw in r.aiter_lines():
@@ -1193,7 +1190,7 @@ async def _chain_worker(s: Session, ch: dict) -> None:
 
 def schedule_spec(s: Session, partial: str) -> None:
     """입력 중(0.3초 멈춤마다): 마디 목록을 맞춰 두고, 바뀐 마디부터 다시 만든다."""
-    if not FAST or s.busy or not partial or not s.frames:
+    if not FAST or s.busy or not partial or not s.frames or not llm.local("planner"):  # API 면 미리 생각도 돈이 듦
         return
     parts = split_clauses(partial)
     ch = s.spec if s.spec.get("segs") is not None else None
@@ -1608,7 +1605,7 @@ async def run_native(s: Session, rid: str, heard: str, st: dict) -> None:
             return
         t_plan = time.time()
         save_debug_frame(s, rid, rnd)
-        r = await http.post(PLANNER_URL, json={
+        r = await llm.post("planner", {
             "model": PLANNER_MODEL, "temperature": 0, "max_tokens": MAX_TOKENS, "tools": TOOLS,
             "chat_template_kwargs": {"enable_thinking": False}, "reasoning_effort": PLANNER_EFFORT, "messages": trimmed(messages)})
         if r.status_code != 200:
@@ -1892,8 +1889,7 @@ DIRECTOR_EFFORT = os.environ.get("DIRECTOR_EFFORT", "low")
 DIRECTOR_STEPS = int(os.environ.get("DIRECTOR_STEPS", "40"))
 DIRECTOR_SECONDS = float(os.environ.get("DIRECTOR_SECONDS", "5400"))  # 긴 3D 과제(벽 19개)도 끝까지 (r14·r15 가 1800초에 감독 스스로 끝남)
 # 감독 머리: Muse 의 두 번째 자리(id_slot 1). GPU1 Qwen4 는 화면 메뉴를 지어내고 중국어가 섞여 탈락(13:40 CAD 시험)
-DIRECTOR_URL = os.environ.get("DIRECTOR_URL", PLANNER_URL)
-DIRECTOR_MODEL = os.environ.get("DIRECTOR_MODEL", PLANNER_MODEL)
+DIRECTOR_MODEL = llm.role("director").model
 DIRECTOR_SLOT = int(os.environ.get("DIRECTOR_SLOT", "1"))
 DIRECTOR_TICK = float(os.environ.get("DIRECTOR_TICK", "2.0"))
 DIRECTOR_COOLDOWN = float(os.environ.get("DIRECTOR_COOLDOWN", "12"))
@@ -1965,7 +1961,7 @@ async def _director_call(s: Session, content: list, on_next_partial, think: bool
     """감독 머리에 묻고 흘려 받는다. "next" 글이 나오는 대로 on_next_partial(글) — 딥다이브가 사람이 치는 글처럼 미리 생각."""
     msgs = [{"role": "system", "content": DIRECTOR_SYS}, {"role": "user", "content": content}]
     prefix = ""
-    if not think:  # 처음 계획 때만 생각. 그 뒤는 답 앞을 '{"next": "' 로 채워 생각을 건너뛰고 지시부터 바로 흘림
+    if not think and llm.local("director"):  # 처음 계획 때만 생각. 그 뒤는 답 앞을 '{"next": "' 로 채워 생각을 건너뛰고 지시부터 바로 흘림
         prefix = '{"next": "'
         msgs.append({"role": "assistant", "content": prefix, "recipient": "user"})
     body = {"model": DIRECTOR_MODEL, "temperature": 0.2, "max_tokens": 3000, "stream": True, "cache_prompt": True,
@@ -1973,7 +1969,11 @@ async def _director_call(s: Session, content: list, on_next_partial, think: bool
     if DIRECTOR_SLOT >= 0:
         body["id_slot"] = DIRECTOR_SLOT
     buf, last_partial = prefix, ""
-    async with http.stream("POST", DIRECTOR_URL, json=body) as r:
+    async with llm.stream("director", body) as r:
+        if r.status_code != 200:
+            log(f"  감독 모델 오류 {r.status_code}: {(await r.aread())[:300]!r}")
+            await asyncio.sleep(3)
+            return None
         async for raw in r.aiter_lines():
             if not raw.startswith("data:"):
                 continue
@@ -2417,7 +2417,7 @@ async def reflect_goal(goal: str, plan: str, last_done: str, outcome: str) -> No
     try:
         names = ", ".join(sorted(x.stem for x in SKILLS.glob("*.md")))
         known = "\n".join(x.get("text", "") for x in auto_skills(goal))
-        r = await http.post(DIRECTOR_URL, json={"model": DIRECTOR_MODEL, "temperature": 0.2, "max_tokens": 2000,
+        r = await llm.post("director", {"model": DIRECTOR_MODEL, "temperature": 0.2, "max_tokens": 2000,
                                                 "reasoning_effort": "low", "id_slot": DIRECTOR_SLOT, "messages": [
             {"role": "system", "content": REFLECT_SYS},
             {"role": "user", "content": f"EXISTING SKILLS: {names}\n{known[:6000]}\n\nGOAL: {goal}\nOUTCOME: {outcome}\nFINAL PLAN:\n{plan[:2500]}\nLAST STEPS:\n{last_done[-1500:]}"}]})
@@ -2484,13 +2484,11 @@ async def worker(s: Session) -> None:
 
 
 # 화면 감시·알아채기는 작은 모델로: 두뇌(Muse turbo)는 자리가 하나라 감시가 쓰면 지시가 줄 서고 미리 읽은 캐시도 밀려난다
-HELPER_URL = os.environ.get("HELPER_URL", "http://127.0.0.1:8450/v1/chat/completions")
-HELPER_MODEL = os.environ.get("HELPER_MODEL", "hand-base")
 
 
 async def ask_text(system: str, content: list, max_tokens: int = 60) -> str:
-    r = await http.post(HELPER_URL, json={
-        "model": HELPER_MODEL, "temperature": 0, "max_tokens": max_tokens,
+    r = await llm.post("helper", {
+        "temperature": 0, "max_tokens": max_tokens,
         "chat_template_kwargs": {"enable_thinking": False},
         "messages": [{"role": "system", "content": system}, {"role": "user", "content": content}]})
     r.raise_for_status()
@@ -2559,7 +2557,7 @@ async def watcher(s: Session) -> None:
 
 
 # 밖(테일스케일 없는 PC)에서 들어올 때 쓰는 열쇠. 비어 있으면 검사 안 함(테일넷 안 전용일 때).
-QDIVE_KEY = os.environ.get("QDIVE_KEY", "")
+QDIVE_KEY = os.environ.get("QDIVE_KEY") or (llm.cfg.get("server") or {}).get("key", "")
 
 
 def key_ok(headers, params) -> bool:
@@ -2576,7 +2574,7 @@ async def ground_proxy(req: Request):
     """PC 의 ground.py 가 위치 모델을 이 중계기로 부른다(위치 모델 주소를 따로 열지 않으려고)."""
     if not key_ok(req.headers, req.query_params):
         return Response(status_code=401)
-    r = await http.post(GROUND_URL, content=await req.body(), headers={"content-type": "application/json"})
+    r = await llm.post("ground", await req.json())
     return Response(content=r.content, status_code=r.status_code, media_type="application/json")
 
 
@@ -2843,5 +2841,7 @@ async def live(ws: WebSocket):
 
 
 if __name__ == "__main__":
+    for n in ("planner", "director", "ground"):
+        log(f"  {n}: {llm.role(n).kind} {llm.role(n).model}")
     log(f"relay :{PORT} planner={PLANNER_MODEL} hear={HEAR} tools={TOOL_MODE} skills={skill_index()}")
     uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning", ws_max_size=16 * 1024 * 1024)

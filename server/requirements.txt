@@ -1,0 +1,7 @@
+fastapi
+uvicorn
+httpx
+websockets
+pillow
+numpy
+anthropic   # Claude API 를 쓸 때만 필요
