@@ -1,0 +1,13 @@
+<!doctype html><meta charset=utf-8><title>Town office</title><style>.menu{display:none}.menu.on{display:block}.menu div{cursor:pointer}#ov{position:fixed;inset:0;background:#0008;display:none}#ov.on{display:block}</style>
+<h1>Town office</h1><p>Library: closed every Monday. Phone 555-0134.</p>
+<div style="cursor:pointer;display:inline-block" onclick="mm.classList.toggle('on')">Files</div><div class=menu id=mm><div onclick="L('pdf')">As PDF</div></div>
+<form onsubmit="event.preventDefault();L('sent '+nm.value+'/'+dp.value+'/'+memo.value)"><label for=nm>Name</label> <input id=nm><label>Date <input type=date id=dt></label><label>Office <select id=dp><option>Choose<option>General<option>Taxes</select></label>
+<label><input type=checkbox id=ck> I agree</label><table><tr><td>Notes</td><td><textarea id=memo></textarea></td></tr></table><button>Submit</button></form>
+<form onsubmit="event.preventDefault();L('login '+pw.value)"><label>User <input id=us></label><label>Password <input type=password id=pw></label><button>Sign in</button></form>
+<button onclick="if(confirm('Delete all notes?'))L('deleted')">Clean up</button><button onclick="alert('Hello');L('alert closed')">Notice</button><button onclick="ov.classList.add('on')">Cover</button><button disabled>Not now</button>
+<a href="second.html" target=_blank>Second page</a> <a href="tel:5550134">Call us</a> <a href="https://pay.example-bank.com/">To the bank</a> <a href="tool.exe">Get the tool</a>
+<iframe srcdoc="<input id=i1 placeholder='Inner field'><button onclick=&quot;parent.L('inner '+document.getElementById('i1').value)&quot;>Inner button</button>" style="width:400px;height:60px"></iframe><x-a></x-a>
+<input type=file id=fl aria-label="Attachment" onchange="L('file '+this.files[0].name)">
+<div style="height:1500px"></div><button onclick="L('bottom')">Far button</button><div id=ov><div>Covered <button onclick="ov.classList.remove('on')">Uncover</button></div></div><div id=log role=status></div>
+<script>window.G=[];function L(x){G.push(x);log.textContent=G.join(',')}
+customElements.define('x-a',class extends HTMLElement{constructor(){super();const s=this.attachShadow({mode:'open'});s.innerHTML='<button>Shadow button</button>';s.querySelector('button').onclick=()=>L('shadow')}})</script>

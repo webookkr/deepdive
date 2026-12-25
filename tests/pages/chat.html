@@ -1,0 +1,2 @@
+<!doctype html><meta charset=utf-8><title>Talk</title><div><div contenteditable aria-label="Message" style="border:1px solid;min-height:30px" id=m></div><button onclick="G.push('sent')">Send</button></div><canvas id=c width=400 height=200></canvas>
+<script>window.G=[];m.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();G.push('enter '+m.innerText)}};const x=c.getContext('2d');x.fillStyle='green';x.fillRect(100,50,200,80);c.onclick=e=>G.push('canvas '+e.offsetX+','+e.offsetY)</script>
