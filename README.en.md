@@ -50,7 +50,7 @@ Six look-ups, two rounds each (2026-12-31, Linux screen, RTX 3090, a separate sp
 - With the settings in `serve-models.cmd` one look-up took 24 to 47 s and 19.2 GB of VRAM.
 - Six tasks are a small sample. **Two DeepSeeks have not been measured yet.**
 
-> **Not checked yet (0.2.0):** on Windows 11, installing, the connection test and one web task were tried. **Writing and saving in Notepad, 한글 or Excel and the pointers on the Windows screen have not been checked with this edition, and neither the model download script nor the DeepSeek API has been run.** At first, close files that matter and watch.
+> **Not checked yet (0.2.0):** on Windows 11, installing, fetching and running the 2B (1.4 s per press on a laptop without a graphics card), the connection test and one web task were tried. **Not checked: writing and saving in Notepad, 한글 or Excel, the pointers on the Windows screen, fetching and running Muse on Windows with an NVIDIA card, and the DeepSeek API.** At first, close files that matter and watch.
 
 ## Safety
 

@@ -68,5 +68,5 @@ It prints each step and the answer; exit code 0 = done. Compare the answer with 
 | the CUDA build does not start | `get-models.ps1 -Backend cuda-12.4` or `-Backend vulkan` after deleting the `llama` folder in `%LOCALAPPDATA%\DeepDive\models` |
 | `DeepDive is already running` | close its window |
 
-Not yet tried by the makers with 0.2.0: `get-models.ps1` on Windows, DeepSeek, writing into Notepad/한글/Excel and the pointer overlay on Windows. If one of these fails, fix it for the person and tell them what you changed.
+Not yet tried by the makers with 0.2.0: `get-models.ps1` on Windows with an NVIDIA card (without one it worked, with `-HandOnly`), Muse on Windows, DeepSeek, writing into Notepad/한글/Excel and the pointer overlay on Windows. If one of these fails, fix it for the person and tell them what you changed.
 Do not weaken `safety.py` to get past a question, and do not open the program to the network: it is meant for this PC only.
