@@ -11,6 +11,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 from . import __version__, config, keys, llm, prices, safety, voice
+from .duo import HAND, HELLO, NAME, Duo
 from .loop import Task
 
 PAGE = Path(__file__).parent / "ui" / "index.html"
@@ -79,14 +80,9 @@ class Hub:
             self.n += 1
             self.events = (self.events + [{"n": self.n, "t": round(time.time(), 1), "kind": kind, **m}])[-1000:]
             self.cond.notify_all()
-        if self.overlay and kind in ("word", "act", "question", "think"):
-            ko = self.s["lang"] == "ko"
-            text = m.get("text") or m.get("line") or ""
-            if kind == "question":
-                text = "확인을 기다립니다 (딥다이브 창)" if ko else "waiting for you (DeepDive window)"
-            if text:
-                self.overlay.show(True, text)
-        if self.s["log"] and kind not in ("think", "cost"):
+        if self.overlay:
+            self.overlay.event(kind, m)
+        if self.s["log"] and kind not in ("think", "cost", "point"):
             try:
                 d = config.HOME / "logs"
                 d.mkdir(parents=True, exist_ok=True)
@@ -113,7 +109,10 @@ class Hub:
         s = self.s
         if who == "player":
             p = s["player"]
-            return llm.Model(p["provider"], p["model"], p["url"], s["effort"], config.sees(s, p["provider"], p["model"] or "-"))
+            m = llm.Model(p["provider"], p["model"], p["url"], "off", config.sees(s, p["provider"], p["model"] or "-"))
+            if m.model.startswith(NAME):
+                m.extra = {"temperature": 0, "chat_template_kwargs": {"enable_thinking": False}}
+            return m
         return llm.Model(s["provider"], s["model"], s["url"], s["effort"], config.sees(s))
 
     # ---- work
@@ -141,12 +140,10 @@ class Hub:
 
     def _work(self, goal: str, m, player) -> None:
         t, meter, r = time.time(), prices.Meter(self.s["prices"]), {"end": "error", "say": ""}
-        if self.overlay:
-            self.overlay.show(True, goal if not safety.secrets_in(goal) else "...", "멈춤" if self.s["lang"] == "ko" else "Stop")
         try:
             if self.web is not None:
                 self.web.keep.clear()
-            r = Task(goal, dict(self.s), m, self.web, self.app, meter, Screen(self), self.stop, player, own=(self.port,), tip_folder=config.HOME / "tips").run()
+            r = (Duo if player else Task)(goal, dict(self.s), m, self.web, self.app, meter, Screen(self), self.stop, player, own=(self.port,), tip_folder=config.HOME / "tips").run()
         except Exception as e:  # noqa: BLE001 the page must always hear that it ended
             r = {"end": "error", "say": f"{type(e).__name__}: {e}", "code": "bug"}
         finally:
@@ -155,8 +152,6 @@ class Hub:
                     self.web.tidy()
             except Exception:  # noqa: BLE001
                 pass
-            if self.overlay:
-                self.overlay.show(False)
             self.busy = False
             secret = safety.secrets_in(goal)
             self.push("end", seconds=round(time.time() - t, 1), cost=meter.view(), **{k: safety.mask(v, secret) if isinstance(v, str) else v for k, v in r.items()})
@@ -170,6 +165,11 @@ class Hub:
         try:
             m = self.model()
             r = llm.check(m)
+            if r["ok"] and self.s["player"]["on"]:
+                a, u = self.model("player").ask(HAND, [{"role": "user", "content": HELLO}], 400)
+                r["used"].append(u)
+                if "click 7" not in a:
+                    r.update(ok=False, error=f"the player answered: {a[:120]}", code="player")
         except llm.ModelError as e:
             return {"ok": False, "error": str(e), "code": e.code}
         meter = prices.Meter(self.s["prices"])

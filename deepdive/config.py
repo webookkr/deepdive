@@ -30,7 +30,7 @@ DEFAULTS = {
     "effort": "low",  # off | low | high : how much the model thinks before it answers
     "images": "ask",  # off | ask (only when the model wants to look) | always
     "sees": None,  # the model accepts images: True / False, None = use what is known about it
-    "player": {"on": False, "provider": "deepseek", "url": "", "model": ""},  # optional second, cheaper model
+    "player": {"on": True, "provider": "deepseek", "url": "", "model": "deepseek-flash"},  # the quick model that presses; the one above leads
     "prices": {},  # "provider/model": [input, cached input, output] in USD per 1M tokens, written by the user
     "max_steps": 40,  # questions to the model for one request
     "max_cost": 0.10,  # USD for one request; you are asked before it goes on
@@ -42,6 +42,14 @@ DEFAULTS = {
     "voice_url": "",
     "voice_model": "",
     "log": False,
+}
+
+
+HAND_URL = "http://127.0.0.1:8081"
+WAYS = {  # ready-made combinations for the settings page and the command line
+    "hand": {"provider": "local", "url": "http://127.0.0.1:8080", "model": "muse-glimmer-1.5", "player": {"on": True, "provider": "local", "url": HAND_URL, "model": "deepdive-hand"}},
+    "deep": {"provider": "deepseek", "url": "", "model": "deepseek-flash", "player": {"on": True, "provider": "deepseek", "url": "", "model": "deepseek-flash"}},
+    "one": {"player": {"on": False}},
 }
 
 

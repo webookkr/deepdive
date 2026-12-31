@@ -214,6 +214,17 @@ def judge(line: str, at: dict, el: dict | None, ctx: dict) -> Verdict:
     return Verdict()
 
 
+WANTED = {"send": r"보내|보낼|전송|발송|답장|부쳐|\b(send|reply|e?-?mail|message)\b", "post": r"올려|올리|게시|등록|발행|제출|신청|접수|댓글|포스팅|\b(post|publish|submit|upload|apply|register|comment)\b",
+          "delete": r"지워|지우|삭제|비워|버려|초기화|\b(delete|remove|erase|empty|discard)\b", "install": r"설치|깔아|내려 ?받|다운로드|\b(install|download)\b", "account": r"가입|\b(sign ?up|create an account|join)\b",
+          "permission": r"허용|승인|권한|\b(allow|grant|authorize)\b", "password": r"로그인|비밀 ?번호|암호|\b(sign ?in|log ?in|password)\b", "overwrite": r"덮어|바꿔|고쳐|수정|이어|추가|\b(overwrite|replace|change|edit|update|add)\b", "close": r"닫아|닫고|꺼 ?줘|\bclose\b"}
+
+
+def wanted(kind: str, goal: str) -> bool:
+    """Did the user ask for just this in their own words? Then it is not asked again. Money is always asked about."""
+    said = re.sub(r"[가-힣]+지\s*(는|도)?\s*(말|마|않)[가-힣]*|\b(do not|don'?t|never|without) \w+( \w+)?", " ", goal, flags=re.I)
+    return kind in WANTED and bool(re.search(WANTED[kind], said, re.I))
+
+
 def mask(text: str, secrets) -> str:
     for s in secrets:
         if len(s) > 2:

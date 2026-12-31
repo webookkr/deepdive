@@ -1,6 +1,8 @@
 # Third-party components / 쓰는 부품
 
 No third-party source code, font, picture or model is included in this repository.
+The release holds one model, `deepdive-hand-2b-q4_k_m.gguf`: a changed version of [Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) (Qwen team, Apache-2.0), also under Apache-2.0; the licence text is `LICENSE-hand-model.txt` beside it.
+`models/get-models.ps1` downloads, only when you run it, [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT) and [Muse Glimmer 1.5](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B-GGUF) (Meta, Apache-2.0, with a [usage policy](https://huggingface.co/meta-models/Muse-Glimmer-1.5-30B/blob/main/USAGE_POLICY.md)) from their official pages.
 `setup.cmd` installs these packages from PyPI on the user's computer, under their own licences:
 
 | Package | Licence | Used for |

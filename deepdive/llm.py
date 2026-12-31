@@ -87,6 +87,7 @@ class Model:
             raise ModelError("no API key yet", "key")
         if not self.model and self.kind != "local":
             raise ModelError("no model chosen", "nomodel")
+        self.extra: dict = {}  # settings sent with every question (the small hand: no thinking, no chance)
         self.fixed: dict = {}  # settings this model refused, learnt from its answer
         local = loopback(urlsplit(self.url).hostname)
         self.http = httpx.Client(timeout=httpx.Timeout(300 if local else 120, connect=10), transport=transport, trust_env=not local, follow_redirects=False)
@@ -109,6 +110,9 @@ class Model:
                     b["reasoning_effort"] = self.effort
             else:
                 b["reasoning_effort"] = "high" if self.effort == "high" else "low"
+        if self.extra:
+            b.pop("reasoning_effort", None)
+            b.update(self.extra)
         for k, new in self.fixed.items():
             if k in b:
                 v = b.pop(k)
@@ -121,7 +125,7 @@ class Model:
         if "max_tokens" in b and "max_completion_tokens" in err:
             self.fixed["max_tokens"] = "max_completion_tokens"
             return True
-        for k in ("reasoning_effort", "stream_options", "output_config", "thinking"):
+        for k in ("reasoning_effort", "stream_options", "output_config", "thinking", "chat_template_kwargs"):
             if k in b and (k in err or k in ("reasoning_effort", "output_config") and re.search("reasoning|effort", err, re.I)):
                 self.fixed[k] = None
                 return True
@@ -167,7 +171,13 @@ class Model:
                             wait *= 2
                             continue
                         raise self._trouble(r.status_code, err)
-                    text, use, end = self._read(r, cut, on_text)
+                    try:
+                        text, use, end = self._read(r, cut, on_text)
+                    except ModelError as e:  # a local server could not read what its model wrote: ask again
+                        if e.code != "format" or busy >= 4:
+                            raise
+                        busy += 1
+                        continue
             except httpx.ConnectError:
                 raise ModelError("the model server does not answer: " + urlsplit(self.url).netloc, "offline") from None
             except httpx.HTTPError as e:
@@ -226,6 +236,8 @@ class Model:
         said = (m[1] if m else err)[:300]
         if self.key:
             said = said.replace(self.key, "****")
+        if "does not match the expected" in said:
+            return ModelError(f"the model server could not read the answer of its model: {said}", "format")
         if code == 401 or code == 403:
             return ModelError(f"the key was not accepted ({code})", "badkey")
         if code == 402:

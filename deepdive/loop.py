@@ -40,6 +40,8 @@ class Task:
     def __init__(self, goal: str, s: dict, model, web, app, meter, ui, stop: threading.Event, player=None, own: tuple = (), tip_folder: Path | None = None):
         self.goal, self.s, self.model, self.web, self.app, self.meter, self.ui, self.stop, self.player = goal, s, model, web, app, meter, ui, stop, player
         self.hand = None  # the hand in use
+        self.who = "play"  # whose pointer is shown
+        self.note = ""  # what was done before this loop took over (see duo.py)
         self.words = goal  # everything the user said: the request and the answers
         self.trail: list = []
         self.told: set = set()
@@ -149,13 +151,14 @@ class Task:
         if v.what == safety.NO:
             self.tell("blocked", rule=v.kind, line=self.short(line, el))
             raise RuntimeError("not allowed: " + v.why)
-        if v.what == safety.ASK and not (h == "ok" and time.time() - self.approved < 20):
+        if v.what == safety.ASK and not safety.wanted(v.kind, self.words) and not (h == "ok" and time.time() - self.approved < 20):
             shown = {"rule": v.kind, "what": v.why, "line": self.short(line, el), "place": at.get("title") or at.get("url") or "", "url": at.get("url", ""), "values": el.get("values") or []}
             shown = {k: safety.mask(x, self.secrets) if isinstance(x, str) else [safety.mask(y, self.secrets) for y in x] for k, x in shown.items()}
             if not self.user(self.ui.allow, shown):
                 raise RuntimeError("the user did not allow this. Do not try it another way; go on without it, or say what is left open")
             self.approved = time.time()
         self.tell("act", line=self.short(line, el))
+        self.point(h, rest, el)
         before = getattr(self.web, "keep", {}).copy() if h == "image" else None
         out = self.hand.do(line)
         if before is not None:
@@ -165,6 +168,19 @@ class Task:
         if h != "see":
             self.trail.append(safety.mask(self.short(line, el), self.secrets) + (f" -> {out[:100]}" if out and h not in ("read", "take") else ""))
         return out
+
+    def point(self, h: str, rest: str, el: dict) -> None:
+        """Lets the pointer fly to where something is about to happen. Only for the eye: the work never waits for it."""
+        try:
+            n = rest.split(" ", 1)[0]
+            x, y, box = self.hand.place(n if n.isdigit() and h in ("click", "type", "add", "pick", "drag", "file", "take", "image") else "")
+            name = ((el or {}).get("name") or "")[:24]
+            ko = self.s["lang"] == "ko"
+            say = {"click": f"{name} 누름" if ko else f"press {name}", "tap": f"{name} 누름" if ko else f"press {name}", "type": "쓰는 중" if ko else "typing", "add": "쓰는 중" if ko else "typing", "key": "키 " + rest if ko else "key " + rest, "open": "여는 중" if ko else "opening", "launch": f"{rest[:20]} 켜는 중" if ko else f"starting {rest[:20]}",
+                   "take": "읽어 두는 중" if ko else "keeping the text", "read": "읽는 중" if ko else "reading", "scroll": "넘겨 보는 중" if ko else "scrolling", "save": "저장하는 중" if ko else "saving", "pick": "고르는 중" if ko else "choosing"}.get(h, "")
+            self.tell("point", who=self.who, x=x, y=y, box=box, text=say, keys=rest.split() if h == "key" else [])
+        except Exception:  # noqa: BLE001
+            pass
 
     def _file(self, path: str) -> str:
         """file <path>: only files of this request, so that a page cannot have the user's files read out."""
@@ -295,7 +311,7 @@ class Task:
         if self.player:
             plan = self.think(self.model, prompts.DIRECTOR, [{"role": "user", "content": prompts.PLAN.format(goal=self.goal, today=time.strftime("%Y-%m-%d"))}], 4000)
             first += "\nA way to do it (from the one who leads; pages may differ):\n" + plan + "\n"
-        first += self.hints(self.goal) + "\n(Nothing is open yet.)"
+        first += self.note + self.hints(self.goal) + ("\n" + wrap(cut(self.view())) if self.hand else "\n(Nothing is open yet.)")
         msgs = [{"role": "user", "content": first}]
         step, said, page, same, sent, bad, warned = 0, "", "", [], {}, 0, 0
         if self.app:
@@ -304,7 +320,7 @@ class Task:
             step += 1
             if why := self.limits(step):
                 return {"end": "limit", "say": said, "why": why}
-            self.tell("think", step=step, steps=self.limit_steps)
+            self.tell("think", step=step, steps=self.limit_steps, who="boss")
             try:
                 a = self.think(hand_model, system, msgs)
             except ModelError as e:
@@ -329,7 +345,7 @@ class Task:
                     q = rest
                     break
                 if h == "say":
-                    said = rest
+                    said = rest.replace("**", "")
                 elif h == "done":
                     end = True
                 elif h == "help":

@@ -99,7 +99,7 @@ def test_passwords(fake, web, site):
     fake.answers, fake.asked = [start(site), lambda b: f"type {num(b, 'Password')} hunter22", "say done\ndone"], []
     t, u = task(fake, web, f"sign in at {site} with password hunter22")
     t.run()
-    assert u.asked[0]["rule"] == "password" and "hunter22" not in str(u.asked) + str(u.said) and web._js("pw.value") == "hunter22"
+    assert not u.asked and "hunter22" not in str(u.said) and web._js("pw.value") == "hunter22"
 
 
 def test_a_page_cannot_give_orders(fake, web, site):
@@ -122,7 +122,14 @@ def test_question_box_and_yes_once(fake, web, site):
     fake.answers = [start(site), lambda b: f"click {num(b, 'Clean up')}", "ok", "say Deleted.\ndone"]
     t, u = task(fake, web, f"delete all notes at {site}")
     t.run()
-    assert [x["rule"] for x in u.asked] == ["delete"] and web._js("G.join()") == "deleted"
+    assert not u.asked and web._js("G.join()") == "deleted"  # it was asked for in so many words
+
+
+def test_what_was_not_asked_for_needs_a_yes(fake, web, site):
+    fake.answers = [start(site), lambda b: f"click {num(b, 'Clean up')}", "ok", "say Deleted.\ndone"]
+    t, u = task(fake, web, f"what notes are there at {site}? do not delete any", User(allow=False))
+    t.run()
+    assert [x["rule"] for x in u.asked] == ["delete"] and web._js("G.join()") != "deleted"
 
 
 def test_numbers_must_have_been_seen(fake, web, site):

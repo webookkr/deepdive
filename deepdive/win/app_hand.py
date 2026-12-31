@@ -175,6 +175,11 @@ class App:
         up = self._tops()[0]
         return {"hand": "app", "title": title(self.top) + (" | " + title(up) if up != self.top else ""), "process": process(self.top), "mine": self.top in self.mine}
 
+    def place(self, n: str = "") -> tuple:
+        """(x, y, (left, top, right, bottom)) on the screen: item n and the window being worked on."""
+        x, y = self.el[int(n)]["xy"] if n and int(n) in self.el else (None, None)
+        return x, y, tuple(rect(self.top)) if self.top else None
+
     def about(self, n: str = "") -> dict:
         if not self._alive():
             return {}

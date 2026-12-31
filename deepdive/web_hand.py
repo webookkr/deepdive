@@ -234,6 +234,14 @@ const multi=t==='TEXTAREA'||e.isContentEditable;if(!sub&&multi){let p=e.parentEl
 const vals=[...(f||box||document).querySelectorAll('input,textarea,select,[contenteditable=true]')].filter(i=>!/^(password|hidden|submit|button|checkbox|radio|image|file)$/.test(i.type||'')&&c(i.value===undefined?i.innerText:i.value)).slice(0,6).map(i=>c(i.getAttribute('aria-label')||i.placeholder||i.name||i.id).slice(0,30)+': '+c(i.value===undefined?i.innerText:i.value).slice(0,200));
 return {name:nm,tag:t,secret:sec,multi,submit:sub,href:a?a.href:'',around:box?c(box.innerText).slice(0,300):'',values:vals}})"""
 
+    def place(self, n: str = "") -> tuple:
+        """(x, y, (left, top, right, bottom)) on the screen, in real pixels: the middle of item n and the browser window."""
+        if not self.page or self.dialog:
+            return None, None, None
+        v = self._js(f"""((s)=>{{const b=(outerWidth-innerWidth)/2,k=devicePixelRatio,w=[screenX*k,screenY*k,(screenX+outerWidth)*k,(screenY+outerHeight)*k];
+return s?[(screenX+b+s.x)*k,(screenY+outerHeight-innerHeight-b+s.y)*k,w]:[null,null,w]}})({f'({SPOT})({int(n)})' if n else 'null'})""")
+        return v[0], v[1], tuple(int(x) for x in v[2])
+
     def about(self, n: str = "") -> dict:
         """What a number (or, without one, the focused field) stands for."""
         if not self.page:

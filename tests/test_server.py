@@ -56,9 +56,9 @@ def wait(h, kind, n=0):
 
 
 def test_a_request_with_a_question(hub, fake, site, home):
-    call(hub, "settings", {"settings": {"accepted": True, "provider": "local", "url": fake.url, "model": "m", "lang": "en"}})
+    call(hub, "settings", {"settings": {"accepted": True, "provider": "local", "url": fake.url, "model": "m", "lang": "en", "player": {"on": False}}})
     fake.answers = [f"open {site}/office.html", lambda b: "click " + __import__("re").search(r"\[(\d+)\] button Clean up", b["messages"][-1]["content"])[1], "ok", "say Deleted.\ndone"]
-    assert call(hub, "run", {"goal": f"delete the notes at {site}"})["error"] == "" and call(hub, "run", {"goal": "y"})["error"] == "busy"
+    assert call(hub, "run", {"goal": f"look at the notes at {site}"})["error"] == "" and call(hub, "run", {"goal": "y"})["error"] == "busy"
     q = wait(hub, "question")
     assert q["q"] == "allow" and q["rule"] == "delete" and call(hub, "state")["question"]["id"] == q["id"]
     call(hub, "answer", {"id": "other", "answer": True})
@@ -68,7 +68,7 @@ def test_a_request_with_a_question(hub, fake, site, home):
 
 
 def test_stop_during_a_question(hub, fake):
-    call(hub, "settings", {"settings": {"accepted": True, "provider": "local", "url": fake.url, "log": True}})
+    call(hub, "settings", {"settings": {"accepted": True, "provider": "local", "url": fake.url, "log": True, "player": {"on": False}}})
     fake.answers = ["ask What is your name?"]
     call(hub, "run", {"goal": "x with password hunter22"})
     wait(hub, "question")
@@ -79,8 +79,8 @@ def test_stop_during_a_question(hub, fake):
 
 
 def test_connection_test_and_names(hub, fake):
-    call(hub, "settings", {"settings": {"provider": "local", "url": fake.url, "model": "x"}})
-    fake.answers = ["ready", "red green"]
+    call(hub, "settings", {"settings": {"provider": "local", "url": fake.url, "model": "x", "player": {"provider": "local", "url": fake.url, "model": "deepdive-hand"}}})
+    fake.answers = ["ready", "red green", "click 7"]
     r = call(hub, "test")
     assert r["ok"] and r["sees"] and call(hub, "state")["sees"] is True and call(hub, "models", {"provider": "local", "url": fake.url})["models"] == ["test-model"]
 

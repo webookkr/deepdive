@@ -1,7 +1,7 @@
 # Using a model on your own computer
 
 With a model on your PC, the text and pictures of the screen do not leave it and there is no API cost. You need a graphics card with enough VRAM.
-No model is included here; get it from the official pages below. **The settings in this guide are taken from the official instructions; they have not been tried with this edition of DeepDive.** (Read on 2026-12-25)
+The easiest way is `models\get-models.cmd` and `models\serve-models.cmd` ([README](../README.en.md)). Below is how to do it by hand. **The llama.cpp way was tried with build b13849 on Linux with one RTX 3090. LM Studio and Ollama are taken from the official instructions and were not tried.**
 
 In DeepDive's settings choose **Model on this computer**, write the address, then press "Load names" and "Test connection". If the test says "it sees pictures", pictures of the screen can be used. Only addresses on this PC (127.0.0.1) are accepted.
 
